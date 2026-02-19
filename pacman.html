@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PAC-MAN: VELOCIDAD RELAJADA</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #0d0f1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Poppins', sans-serif;
+        }
+
+        .game-container {
+            background: linear-gradient(145deg, #1a1e30, #0f121c);
+            border-radius: 40px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 255, 255, 0.3);
+            padding: 25px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            text-shadow: 0 0 10px cyan;
+            margin-bottom: 20px;
+            padding: 0 15px;
+        }
+
+        .lives {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .life-icon {
+            font-size: 32px;
+            line-height: 1;
+            filter: drop-shadow(0 0 8px yellow);
+        }
+
+        .power-active {
+            color: #ff66aa;
+            text-shadow: 0 0 20px #ff44aa;
+            font-weight: bold;
+            background: #2a1a2a;
+            padding: 5px 15px;
+            border-radius: 30px;
+            border: 2px solid #ff66aa;
+            animation: pulse 0.5s infinite;
+            margin-left: 10px;
+            font-size: 0.9rem;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.7; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.05); }
+            100% { opacity: 0.7; transform: scale(1); }
+        }
+
+        .level-info {
+            background: #252b44;
+            padding: 8px 25px;
+            border-radius: 40px;
+            font-weight: 700;
+            font-size: 1.3rem;
+            letter-spacing: 2px;
+            box-shadow: inset 0 -3px 0 #0a0c14, 0 0 15px #00a6ff;
+        }
+
+        .canvas-wrapper {
+            display: flex;
+            justify-content: center;
+            border-radius: 30px;
+            overflow: hidden;
+            background: #03050a;
+            box-shadow: inset 0 0 30px #000000, 0 0 40px #2a3f6e;
+        }
+
+        canvas {
+            display: block;
+            width: 600px;
+            height: 600px;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        .instructions {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            color: #b0c4de;
+            font-weight: 500;
+            background: #1b1f2f;
+            padding: 12px 25px;
+            border-radius: 60px;
+            box-shadow: 0 5px 0 #0b0d15;
+            flex-wrap: wrap;
+        }
+
+        .instructions span {
+            color: #ffcc66;
+            background: #2f3b5c;
+            padding: 5px 18px;
+            border-radius: 40px;
+            font-weight: 700;
+            box-shadow: 0 0 10px #ffbb33;
+        }
+
+        .shoot-badge {
+            background: #b44;
+            color: white !important;
+            box-shadow: 0 0 15px #f44 !important;
+        }
+
+        .power-badge {
+            background: #a4f;
+            color: white !important;
+            box-shadow: 0 0 15px #e4f !important;
+        }
+
+        button {
+            background: #ffb347;
+            border: none;
+            color: #1e1e2f;
+            font-weight: bold;
+            padding: 8px 25px;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 7px 0 #b16200, 0 0 20px #ffb347;
+            transition: 0.07s ease;
+            font-family: 'Poppins', sans-serif;
+        }
+
+        button:active {
+            transform: translateY(5px);
+            box-shadow: 0 2px 0 #b16200, 0 0 30px #ffaa33;
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="game-container">
+    <div class="header">
+        <div class="lives" id="livesContainer"></div>
+        <div class="level-info" id="levelDisplay">NIVEL 1</div>
+        <button id="resetButton">🔄 Reiniciar</button>
+    </div>
+
+    <div class="canvas-wrapper">
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+    </div>
+
+    <div class="instructions">
+        <span>⬆️⬇️⬅️➡️</span>
+        <span class="shoot-badge">F ➔ DISPARAR</span>
+        <span class="power-badge">⚡ PASTILLA ROSA ➔ PODER</span>
+        <span>💥 5 VIDAS</span>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // --- Configuración ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const livesContainer = document.getElementById('livesContainer');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const resetBtn = document.getElementById('resetButton');
+
+        const CELL_SIZE = 40;
+        const GRID_SIZE = 15;
+
+        // --- CONTROL DE VELOCIDAD (MUCHO MÁS LENTO) ---
+        const FRAMES_PER_MOVE = 18;        // Pacman: 1 movimiento cada 18 frames (~3.3 mov/seg)
+        const GHOST_FRAMES_PER_MOVE = 22;   // Fantasmas: aún más lentos (~2.7 mov/seg)
+        const BULLET_STEP = 0.15;            // Balas: más lentas
+        const GHOST_RESPAWN_TIME = 150;      // 2.5 segundos para reaparecer
+        const POWER_MODE_DURATION = 360;      // 6 segundos de modo poder
+
+        // Posiciones fijas de reaparición para cada fantasma
+        const GHOST_SPAWN_POSITIONS = [
+            { x: 7, y: 5 },  // Fantasma 0
+            { x: 6, y: 7 },  // Fantasma 1
+            { x: 8, y: 7 }   // Fantasma 2
+        ];
+
+        // --- Sonidos ---
+        let audioCtx = null;
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            switch(type) {
+                case 'eat':
+                    osc.frequency.value = 523.25;
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'shoot':
+                    osc.frequency.value = 880;
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'hit':
+                    osc.frequency.value = 220;
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                    break;
+                case 'loseLife':
+                    osc.frequency.value = 180;
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'power':
+                    osc.frequency.value = 660;
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'eatghost':
+                    osc.frequency.value = 440;
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+            }
+        }
+
+        // --- Mapas de niveles con pastillas de salvación en esquinas ---
+        const levels = [
+            {
+                name: "NIVEL 1",
+                map: [
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,4,1,1,1,1,1,0,1,1,1,1,1,4,0],
+                    [0,1,0,0,1,0,1,0,1,0,1,0,0,1,0],
+                    [0,1,0,1,1,0,1,1,1,0,1,1,0,1,0],
+                    [0,1,1,1,0,0,0,0,0,0,0,1,1,1,0],
+                    [0,1,0,1,1,1,0,1,0,1,1,1,0,1,0],
+                    [0,1,0,0,0,1,0,1,0,1,0,0,0,1,0],
+                    [0,1,1,1,1,1,1,2,1,1,1,1,1,1,0],
+                    [0,1,0,0,0,1,0,0,0,1,0,0,0,1,0],
+                    [0,1,0,1,1,1,1,1,1,1,1,1,0,1,0],
+                    [0,1,1,1,0,0,0,0,0,0,0,1,1,1,0],
+                    [0,1,0,1,1,1,0,1,0,1,1,1,0,1,0],
+                    [0,1,0,0,1,0,1,1,1,0,1,0,0,1,0],
+                    [0,4,1,1,1,1,1,0,1,1,1,1,1,4,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+                ],
+                ghostColor: '#ff6ec7',
+                wallColor: '#00ffff'
+            },
+            {
+                name: "NIVEL 2",
+                map: [
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,4,1,1,1,1,1,1,1,1,1,1,1,4,0],
+                    [0,1,0,0,1,0,0,0,0,0,1,0,0,1,0],
+                    [0,1,0,1,1,1,1,1,1,1,1,1,0,1,0],
+                    [0,1,0,1,0,0,0,0,0,0,0,1,0,1,0],
+                    [0,1,1,1,1,1,1,0,1,1,1,1,1,1,0],
+                    [0,0,0,1,0,0,1,0,1,0,0,1,0,0,0],
+                    [0,2,2,1,1,1,1,2,1,1,1,1,2,2,0],
+                    [0,0,0,1,0,1,0,0,0,1,0,1,0,0,0],
+                    [0,1,1,1,0,1,1,1,1,1,0,1,1,1,0],
+                    [0,1,0,0,0,0,0,1,0,0,0,0,0,1,0],
+                    [0,1,0,1,1,1,1,1,1,1,1,1,0,1,0],
+                    [0,1,0,1,0,0,1,0,1,0,0,1,0,1,0],
+                    [0,4,1,1,1,1,1,0,1,1,1,1,1,4,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+                ],
+                ghostColor: '#a0ff6e',
+                wallColor: '#39ff14'
+            },
+            {
+                name: "NIVEL 3",
+                map: [
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                    [0,4,1,1,1,1,1,0,1,1,1,1,1,4,0],
+                    [0,1,0,0,1,0,0,0,0,0,1,0,0,1,0],
+                    [0,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+                    [0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+                    [0,1,1,1,1,1,0,1,0,1,1,1,1,1,0],
+                    [0,1,0,1,0,1,0,0,0,1,0,1,0,1,0],
+                    [0,1,0,1,0,1,1,2,1,1,0,1,0,1,0],
+                    [0,1,0,1,0,0,0,1,0,0,0,1,0,1,0],
+                    [0,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+                    [0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+                    [0,1,1,1,1,1,0,1,0,1,1,1,1,1,0],
+                    [0,1,0,0,1,0,0,0,0,0,1,0,0,1,0],
+                    [0,4,1,1,1,1,1,1,1,1,1,1,1,4,0],
+                    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+                ],
+                ghostColor: '#ffaa33',
+                wallColor: '#ff8c00'
+            }
+        ];
+
+        // --- Estado del juego ---
+        let currentLevel = 0;
+        let pacman = { x: 7, y: 13, dir: 'right', nextDir: 'right', moveCounter: 0 };
+        
+        // Fantasmas con posiciones fijas de reaparición
+        let ghosts = [
+            { id: 0, x: 7, y: 5, dir: 'up', active: true, respawnTimer: 0, moveCounter: 0, spawnX: 7, spawnY: 5 },
+            { id: 1, x: 6, y: 7, dir: 'left', active: true, respawnTimer: 0, moveCounter: 0, spawnX: 6, spawnY: 7 },
+            { id: 2, x: 8, y: 7, dir: 'right', active: true, respawnTimer: 0, moveCounter: 0, spawnX: 8, spawnY: 7 }
+        ];
+        
+        let dots = [];
+        let powerDots = [];
+        let lives = 5;
+        let gameActive = true;
+        let winFlag = false;
+        let bullets = [];
+        let keys = {};
+        let shootCooldown = false;
+        let powerMode = false;
+        let powerTimer = 0;
+        const SHOT_COOLDOWN_MS = 500;
+
+        const startPositions = [
+            { x: 7, y: 13 },
+            { x: 7, y: 13 },
+            { x: 7, y: 13 }
+        ];
+
+        // --- Funciones de mapa ---
+        function isWall(x, y) {
+            if (x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE) return true;
+            const cell = levels[currentLevel].map[y][x];
+            return cell === 0;
+        }
+
+        // --- Cargar nivel ---
+        function loadLevel(levelIndex) {
+            const levelData = levels[levelIndex];
+            dots = [];
+            powerDots = [];
+            
+            for (let row = 0; row < GRID_SIZE; row++) {
+                for (let col = 0; col < GRID_SIZE; col++) {
+                    const cell = levelData.map[row][col];
+                    if (cell === 1) {
+                        dots.push({ x: col, y: row, active: true });
+                    } else if (cell === 4) {
+                        powerDots.push({ x: col, y: row, active: true });
+                    }
+                }
+            }
+
+            pacman.x = startPositions[levelIndex].x;
+            pacman.y = startPositions[levelIndex].y;
+            pacman.dir = 'right';
+            pacman.nextDir = 'right';
+            pacman.moveCounter = 0;
+
+            // Reiniciar fantasmas con sus posiciones fijas
+            ghosts = [
+                { id: 0, x: 7, y: 5, dir: 'up', active: true, respawnTimer: 0, moveCounter: 0, spawnX: 7, spawnY: 5 },
+                { id: 1, x: 6, y: 7, dir: 'left', active: true, respawnTimer: 0, moveCounter: 0, spawnX: 6, spawnY: 7 },
+                { id: 2, x: 8, y: 7, dir: 'right', active: true, respawnTimer: 0, moveCounter: 0, spawnX: 8, spawnY: 7 }
+            ];
+
+            bullets = [];
+            powerMode = false;
+            powerTimer = 0;
+            gameActive = true;
+            winFlag = false;
+            levelDisplay.innerText = levelData.name;
+        }
+
+        loadLevel(currentLevel);
+
+        // --- Movimiento de Pacman ---
+        function tryMovePacman() {
+            // Intentar cambiar dirección
+            let tryX = pacman.x, tryY = pacman.y;
+            if (pacman.nextDir === 'up') tryY--;
+            else if (pacman.nextDir === 'down') tryY++;
+            else if (pacman.nextDir === 'left') tryX--;
+            else if (pacman.nextDir === 'right') tryX++;
+            
+            if (!isWall(tryX, tryY)) {
+                pacman.dir = pacman.nextDir;
+            }
+
+            pacman.moveCounter++;
+            
+            if (pacman.moveCounter >= FRAMES_PER_MOVE) {
+                pacman.moveCounter = 0;
+                
+                let newX = pacman.x, newY = pacman.y;
+                if (pacman.dir === 'up') newY--;
+                else if (pacman.dir === 'down') newY++;
+                else if (pacman.dir === 'left') newX--;
+                else if (pacman.dir === 'right') newX++;
+                
+                if (!isWall(newX, newY)) {
+                    pacman.x = newX;
+                    pacman.y = newY;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // --- Movimiento de fantasmas ---
+        function tryMoveGhosts() {
+            // Actualizar temporizadores de reaparición
+            ghosts.forEach(ghost => {
+                if (!ghost.active) {
+                    ghost.respawnTimer--;
+                    if (ghost.respawnTimer <= 0) {
+                        ghost.active = true;
+                        // Reaparece en su posición fija
+                        ghost.x = ghost.spawnX;
+                        ghost.y = ghost.spawnY;
+                        ghost.moveCounter = 0;
+                        ghost.dir = ['up', 'down', 'left', 'right'][Math.floor(Math.random() * 4)];
+                    }
+                }
+            });
+
+            // Mover fantasmas activos
+            ghosts.forEach(ghost => {
+                if (!ghost.active) return;
+
+                ghost.moveCounter++;
+                
+                if (ghost.moveCounter >= GHOST_FRAMES_PER_MOVE) {
+                    ghost.moveCounter = 0;
+                    
+                    // Dirección más inteligente: intenta acercarse a Pacman
+                    const dx = pacman.x - ghost.x;
+                    const dy = pacman.y - ghost.y;
+                    
+                    let preferredDirs = [];
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        preferredDirs = dx > 0 ? ['right', 'left', 'up', 'down'] : ['left', 'right', 'up', 'down'];
+                    } else {
+                        preferredDirs = dy > 0 ? ['down', 'up', 'left', 'right'] : ['up', 'down', 'left', 'right'];
+                    }
+                    
+                    const opposites = { 'up':'down', 'down':'up', 'left':'right', 'right':'left' };
+                    
+                    // Intentar mover en dirección preferida
+                    let moved = false;
+                    for (let dir of preferredDirs) {
+                        let newX = ghost.x, newY = ghost.y;
+                        if (dir === 'up') newY--;
+                        else if (dir === 'down') newY++;
+                        else if (dir === 'left') newX--;
+                        else if (dir === 'right') newX++;
+                        
+                        if (!isWall(newX, newY) && dir !== opposites[ghost.dir]) {
+                            ghost.x = newX;
+                            ghost.y = newY;
+                            ghost.dir = dir;
+                            moved = true;
+                            break;
+                        }
+                    }
+                    
+                    // Si no pudo moverse en dirección preferida, intentar cualquier dirección
+                    if (!moved) {
+                        const dirs = ['up', 'down', 'left', 'right'];
+                        for (let dir of dirs) {
+                            let newX = ghost.x, newY = ghost.y;
+                            if (dir === 'up') newY--;
+                            else if (dir === 'down') newY++;
+                            else if (dir === 'left') newX--;
+                            else if (dir === 'right') newX++;
+                            
+                            if (!isWall(newX, newY) && dir !== opposites[ghost.dir]) {
+                                ghost.x = newX;
+                                ghost.y = newY;
+                                ghost.dir = dir;
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- Balas (AHORA ELIMINAN FANTASMAS INMEDIATAMENTE) ---
+        function updateBullets() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                
+                if (b.dir === 'up') b.y -= BULLET_STEP;
+                else if (b.dir === 'down') b.y += BULLET_STEP;
+                else if (b.dir === 'left') b.x -= BULLET_STEP;
+                else if (b.dir === 'right') b.x += BULLET_STEP;
+
+                // Borrar si sale o choca pared
+                if (b.x < 0 || b.x >= GRID_SIZE || b.y < 0 || b.y >= GRID_SIZE || 
+                    isWall(Math.floor(b.x), Math.floor(b.y))) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                // Impacto con fantasma (solo si está activo)
+                for (let j = 0; j < ghosts.length; j++) {
+                    const g = ghosts[j];
+                    if (g.active && Math.abs(g.x - b.x) < 0.5 && Math.abs(g.y - b.y) < 0.5) {
+                        // Eliminar fantasma inmediatamente
+                        g.active = false;
+                        g.respawnTimer = GHOST_RESPAWN_TIME;
+                        playSound('hit');
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // --- Disparo ---
+        function shootBullet() {
+            if (!gameActive) return;
+            playSound('shoot');
+            bullets.push({
+                x: pacman.x,
+                y: pacman.y,
+                dir: pacman.dir
+            });
+        }
+
+        // --- Actualizar modo poder ---
+        function updatePowerMode() {
+            if (powerMode) {
+                powerTimer--;
+                if (powerTimer <= 0) {
+                    powerMode = false;
+                }
+            }
+        }
+
+        // --- Colisiones ---
+        function checkCollisions() {
+            if (!gameActive) return;
+            
+            // Colisión con pastillas de salvación
+            for (let i = powerDots.length - 1; i >= 0; i--) {
+                const p = powerDots[i];
+                if (p.active && Math.abs(p.x - pacman.x) < 0.3 && Math.abs(p.y - pacman.y) < 0.3) {
+                    p.active = false;
+                    powerMode = true;
+                    powerTimer = POWER_MODE_DURATION;
+                    playSound('power');
+                }
+            }
+            
+            // Colisión con fantasmas
+            for (let i = 0; i < ghosts.length; i++) {
+                const g = ghosts[i];
+                if (!g.active) continue;
+                
+                if (Math.abs(g.x - pacman.x) < 0.4 && Math.abs(g.y - pacman.y) < 0.4) {
+                    if (powerMode) {
+                        // Modo poder: PACMAN SE COME AL FANTASMA
+                        g.active = false;
+                        g.respawnTimer = GHOST_RESPAWN_TIME;
+                        playSound('eatghost');
+                    } else {
+                        // Modo normal: pierde vida
+                        lives--;
+                        playSound('loseLife');
+                        
+                        if (lives <= 0) {
+                            gameActive = false;
+                            alert('💀 Game Over... Reinicia');
+                        } else {
+                            // Reset posiciones
+                            pacman.x = startPositions[currentLevel].x;
+                            pacman.y = startPositions[currentLevel].y;
+                            pacman.moveCounter = 0;
+                            
+                            // Reset fantasmas a sus posiciones fijas
+                            ghosts.forEach(ghost => {
+                                ghost.x = ghost.spawnX;
+                                ghost.y = ghost.spawnY;
+                                ghost.active = true;
+                                ghost.respawnTimer = 0;
+                                ghost.moveCounter = 0;
+                            });
+                            
+                            bullets = [];
+                            powerMode = false;
+                            powerTimer = 0;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // Pacman vs dots normales
+            for (let i = dots.length - 1; i >= 0; i--) {
+                if (dots[i].active && 
+                    Math.abs(dots[i].x - pacman.x) < 0.3 && 
+                    Math.abs(dots[i].y - pacman.y) < 0.3) {
+                    dots[i].active = false;
+                    playSound('eat');
+
+                    const remaining = dots.filter(d => d.active).length;
+                    const powerRemaining = powerDots.filter(p => p.active).length;
+                    
+                    if (remaining === 0 && powerRemaining === 0) {
+                        if (currentLevel < 2) {
+                            currentLevel++;
+                            loadLevel(currentLevel);
+                        } else {
+                            winFlag = true;
+                            gameActive = false;
+                            alert('🎉 ¡Felicidades! Has completado los 3 niveles 🎉');
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        // --- Game Loop ---
+        function gameUpdate() {
+            if (!gameActive) {
+                draw();
+                requestAnimationFrame(gameUpdate);
+                return;
+            }
+
+            // Teclas
+            if (keys['ArrowUp'] || keys['w']) pacman.nextDir = 'up';
+            else if (keys['ArrowDown'] || keys['s']) pacman.nextDir = 'down';
+            else if (keys['ArrowLeft'] || keys['a']) pacman.nextDir = 'left';
+            else if (keys['ArrowRight'] || keys['d']) pacman.nextDir = 'right';
+
+            // Disparo con F
+            if (keys['f'] || keys['F']) {
+                if (!shootCooldown) {
+                    shootBullet();
+                    shootCooldown = true;
+                    setTimeout(() => shootCooldown = false, SHOT_COOLDOWN_MS);
+                }
+            }
+
+            // Actualizar estados
+            updatePowerMode();
+            
+            // Mover personajes
+            tryMovePacman();
+            tryMoveGhosts();
+            updateBullets();
+            
+            // Comprobar colisiones
+            checkCollisions();
+
+            draw();
+            requestAnimationFrame(gameUpdate);
+        }
+
+        // --- Dibujo ---
+        function draw() {
+            ctx.clearRect(0, 0, 600, 600);
+
+            const level = levels[currentLevel];
+            
+            // Dibujar mapa
+            for (let row = 0; row < GRID_SIZE; row++) {
+                for (let col = 0; col < GRID_SIZE; col++) {
+                    const cell = level.map[row][col];
+                    const x = col * CELL_SIZE;
+                    const y = row * CELL_SIZE;
+                    
+                    if (cell === 0) { // Pared
+                        ctx.fillStyle = '#11131f';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                        ctx.strokeStyle = level.wallColor;
+                        ctx.lineWidth = 3;
+                        ctx.strokeRect(x+2, y+2, CELL_SIZE-5, CELL_SIZE-5);
+                    } else { // Suelo
+                        ctx.fillStyle = '#0b0d17';
+                        ctx.fillRect(x, y, CELL_SIZE-1, CELL_SIZE-1);
+                    }
+                }
+            }
+
+            // Dibujar puntos normales
+            ctx.shadowColor = 'white';
+            ctx.shadowBlur = 8;
+            dots.forEach(d => {
+                if (d.active) {
+                    ctx.fillStyle = '#f5e56b';
+                    ctx.beginPath();
+                    ctx.arc(d.x * CELL_SIZE + CELL_SIZE/2, d.y * CELL_SIZE + CELL_SIZE/2, 5, 0, 2*Math.PI);
+                    ctx.fill();
+                }
+            });
+
+            // Dibujar pastillas de salvación
+            powerDots.forEach(p => {
+                if (p.active) {
+                    ctx.shadowColor = '#ff88ff';
+                    ctx.shadowBlur = 20;
+                    ctx.fillStyle = '#ffaaee';
+                    ctx.beginPath();
+                    ctx.arc(p.x * CELL_SIZE + CELL_SIZE/2, p.y * CELL_SIZE + CELL_SIZE/2, 12, 0, 2*Math.PI);
+                    ctx.fill();
+                    
+                    ctx.shadowBlur = 25;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(p.x * CELL_SIZE + CELL_SIZE/2, p.y * CELL_SIZE + CELL_SIZE/2, 6, 0, 2*Math.PI);
+                    ctx.fill();
+                }
+            });
+
+            // Dibujar balas
+            ctx.shadowColor = '#ffaa00';
+            ctx.shadowBlur = 12;
+            bullets.forEach(b => {
+                ctx.fillStyle = '#ffffb0';
+                ctx.beginPath();
+                ctx.arc(b.x * CELL_SIZE + CELL_SIZE/2, b.y * CELL_SIZE + CELL_SIZE/2, 5, 0, 2*Math.PI);
+                ctx.fill();
+            });
+
+            // Dibujar fantasmas
+            ghosts.forEach(g => {
+                if (!g.active) return;
+                
+                let ghostColor = level.ghostColor;
+                if (powerMode) {
+                    ghostColor = '#aaaaff';
+                    ctx.shadowColor = '#aaaaff';
+                } else {
+                    ctx.shadowColor = ghostColor;
+                }
+                
+                ctx.shadowBlur = 18;
+                ctx.fillStyle = ghostColor;
+                
+                // Cuerpo
+                ctx.beginPath();
+                ctx.arc(g.x * CELL_SIZE + CELL_SIZE/2, g.y * CELL_SIZE + CELL_SIZE/2 - 2, 16, 0, Math.PI, true);
+                ctx.lineTo(g.x * CELL_SIZE + 10, g.y * CELL_SIZE + 30);
+                ctx.lineTo(g.x * CELL_SIZE + 30, g.y * CELL_SIZE + 30);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Ojos
+                ctx.fillStyle = 'white';
+                ctx.shadowBlur = 0;
+                ctx.beginPath();
+                ctx.arc(g.x * CELL_SIZE + 12, g.y * CELL_SIZE + 12, 4, 0, 2*Math.PI);
+                ctx.arc(g.x * CELL_SIZE + 28, g.y * CELL_SIZE + 12, 4, 0, 2*Math.PI);
+                ctx.fill();
+                
+                ctx.fillStyle = '#0a0c1a';
+                ctx.beginPath();
+                ctx.arc(g.x * CELL_SIZE + 12, g.y * CELL_SIZE + 12, 2, 0, 2*Math.PI);
+                ctx.arc(g.x * CELL_SIZE + 28, g.y * CELL_SIZE + 12, 2, 0, 2*Math.PI);
+                ctx.fill();
+            });
+
+            // Dibujar PACMAN
+            ctx.shadowColor = powerMode ? '#ffaaff' : 'yellow';
+            ctx.shadowBlur = 20;
+            ctx.fillStyle = powerMode ? '#ffaaff' : '#ffe066';
+            
+            const centerX = pacman.x * CELL_SIZE + CELL_SIZE/2;
+            const centerY = pacman.y * CELL_SIZE + CELL_SIZE/2;
+            const radius = 18;
+            
+            ctx.beginPath();
+            
+            let startAngle, endAngle;
+            const mouthAngle = powerMode ? 0.6 : 0.3;
+            
+            switch(pacman.dir) {
+                case 'right':
+                    startAngle = mouthAngle;
+                    endAngle = 2 * Math.PI - mouthAngle;
+                    break;
+                case 'left':
+                    startAngle = Math.PI + mouthAngle;
+                    endAngle = Math.PI - mouthAngle;
+                    break;
+                case 'up':
+                    startAngle = Math.PI * 1.5 + mouthAngle;
+                    endAngle = Math.PI * 1.5 - mouthAngle;
+                    break;
+                case 'down':
+                    startAngle = Math.PI * 0.5 + mouthAngle;
+                    endAngle = Math.PI * 0.5 - mouthAngle;
+                    break;
+                default:
+                    startAngle = mouthAngle;
+                    endAngle = 2 * Math.PI - mouthAngle;
+            }
+            
+            ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+            ctx.lineTo(centerX, centerY);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+
+            // Actualizar vidas
+            let livesHtml = '';
+            for (let i=0; i<lives; i++) livesHtml += '<span class="life-icon">👾</span>';
+            for (let i=lives; i<5; i++) livesHtml += '<span class="life-icon" style="opacity:0.2;">👾</span>';
+            
+            if (powerMode) {
+                const secondsLeft = Math.ceil(powerTimer / 60);
+                livesContainer.innerHTML = livesHtml + `<span class="power-active">⚡ ${secondsLeft}s</span>`;
+            } else {
+                livesContainer.innerHTML = livesHtml;
+            }
+        }
+
+        // --- Eventos ---
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'f' || e.key === 'F') {
+                e.preventDefault();
+                keys['f'] = true;
+            } else if (e.key.startsWith('Arrow') || ['w','a','s','d'].includes(e.key.toLowerCase())) {
+                e.preventDefault();
+                keys[e.key] = true;
+            }
+            initAudio();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'f' || e.key === 'F') {
+                keys['f'] = false;
+            } else if (e.key.startsWith('Arrow') || ['w','a','s','d'].includes(e.key.toLowerCase())) {
+                keys[e.key] = false;
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            currentLevel = 0;
+            lives = 5;
+            loadLevel(0);
+            initAudio();
+        });
+
+        window.addEventListener('contextmenu', e => e.preventDefault());
+
+        // Iniciar
+        gameUpdate();
+    })();
+</script>
+</body>
+</html>
